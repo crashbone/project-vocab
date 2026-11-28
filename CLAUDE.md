@@ -16,8 +16,28 @@ frontend, FastAPI + psycopg2 + PostgreSQL backend. Single developer, single repo
 | lint / format | `npm run lint`, `npm run format` |
 | backend | `main/src/backend/__main__.py` → uvicorn, port **5174**, HTTPS |
 | dependencies | `package.json`, `requirements.txt` |
+| database migrations (local) | `npm run db` → `main/src/shared/deploy.py` |
+
+### Database migrations and deploy
+
+- **Every schema change is a new file** `main/migrations/YYYY-MM-DD_name.sql`; files run in name
+  order. No `BEGIN` / `COMMIT` inside (the script wraps each file and its record in one
+  transaction), and an applied file is never edited. Applied files are recorded in the
+  `schema_migrations` table. A fresh database gets `main/project-initialization/create-table-*.sql`
+  first, then the migrations.
+- `main/src/shared/deploy.py` is the only deploy script (log: `deploy.log` next to it). Without
+  `--migrations [names...]` it asks which pending files to apply.
+  - Windows / Mac: SQL only.
+  - Linux (server): fetch, check out `main`, fast-forward to `origin/main`, `pip install`,
+    `npm install --no-save`, the SQL, then restart backend (5174) and frontend (443). It stops at
+    the first failure; no backup, no rollback.
+- **Deploy follows the branch `main`.** The admin "Deploy" action (`GET /admin/deployPreview`,
+  `POST /admin/deploy`) starts the same script.
 
 ### The user starts the servers
+
+Double-click launchers (Windows) are in `run/`: `start-all.bat`, `frontend.bat`, `backend.bat`,
+`database.bat` (applies pending migrations).
 
 Claude does **not** start the frontend and backend — it tells the user which command to type.
 When needed, pass this on verbatim (two separate terminals):
@@ -76,6 +96,11 @@ pretendServer/project-vocab/   OLD MIRROR — readable, NOT EDITED.
 ## Data model — the most critical point
 
 `pages` table: `(id, user_id, name, description, words jsonb, time_spent_seconds, last_entry_at)`.
+
+`practice_sessions` table: `(id, user_id, page_id, started_at, last_active_at, duration_seconds)`,
+one row per visit with at least 60 visible seconds. Written only by the `/ws/practice/{page_id}`
+websocket (`api/ws_practiceSession.py` <-> `composables/usePracticeSession.ts`), which also updates
+`pages.time_spent_seconds` and `pages.last_entry_at`.
 
 **`words` is a single plain text**, stored as a jsonb scalar string:
 lines separated by `\n`, word/meaning separator ` | ` (accepted separators: `"\t"`, four spaces, `" | "`).
@@ -153,3 +178,9 @@ Frontend side: `wordManagement/<name>Request.ts`, following the `addNewPageReque
     state is added to the store.
 16. **English only**: all code comments, docs and identifiers are in English. No Turkish in the
     codebase.
+17. **Lean code** *(Confirmed)*: implement the requested behaviour in its smallest form. Do not try
+    to cover every case (no speculative guards, fallbacks or retries); if an edge case matters, name
+    it in one line and let the user decide.
+18. **Generic errors** *(Confirmed)*: no dedicated handling or error codes per case. Use one generic
+    failure wherever it is cheapest to reach -- a console warning or generic message in the frontend,
+    a print / log in the backend or script -- with details in that place only if needed.

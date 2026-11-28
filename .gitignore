@@ -47,3 +47,6 @@ mem0/
 
 # Third-party agent skills (installed locally via skills-lock.json, not published)
 .agents/skills/
+
+# Log of main/src/shared/deploy.py
+main/src/shared/deploy.log

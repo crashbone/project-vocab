@@ -40,4 +40,5 @@ onMounted(async () => {
     <router-view />
     <ContextMenu />
     <ConfirmationPopup />
+    <DeployPopup />
 </template>

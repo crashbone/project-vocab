@@ -9,7 +9,8 @@ from backend.api.post_postGoogleLogin import router as post_postGoogleLogin
 from backend.api.post_addNewPageRequest import router as post_addNewPageRequest
 from backend.api.post_deletePageRequest import router as post_deletePageRequest
 from backend.api.put_updatePageRequest import router as put_updatePageRequest
-from backend.api.post_admin_triggerGitUpdate import router as post_admin_triggerGitUpdate
+from backend.api.get_admin_deployPreview import router as get_admin_deployPreview
+from backend.api.post_admin_deploy import router as post_admin_deploy
 from backend.api.post_logout import router as post_logout
 from backend.api.ws_practiceSession import router as ws_practiceSession
 from backend.api.get_practiceSessions import router as get_practiceSessions
@@ -41,7 +42,8 @@ app.include_router(post_postGoogleLogin)
 app.include_router(post_addNewPageRequest)
 app.include_router(post_deletePageRequest)
 app.include_router(put_updatePageRequest)
-app.include_router(post_admin_triggerGitUpdate)
+app.include_router(get_admin_deployPreview)
+app.include_router(post_admin_deploy)
 app.include_router(post_logout)
 app.include_router(ws_practiceSession)
 app.include_router(get_practiceSessions)

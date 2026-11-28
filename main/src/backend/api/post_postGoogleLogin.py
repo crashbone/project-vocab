@@ -13,15 +13,6 @@ POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
 GOOGLE_CLIENT = os.getenv("GOOGLE_CLIENT")
 GOOGLE_SECRET = os.getenv("GOOGLE_SECRET")
 REDIRECT_URI = getRedirectURI()
-# print all env vars
-print("POSTGRES_HOST", POSTGRES_HOST)
-print("POSTGRES_PORT", POSTGRES_PORT)
-print("POSTGRES_DB", POSTGRES_DB)
-print("POSTGRES_USER", POSTGRES_USER)
-print("POSTGRES_PASSWORD", POSTGRES_PASSWORD)
-print("GOOGLE_CLIENT", GOOGLE_CLIENT)
-print("GOOGLE_SECRET", GOOGLE_SECRET)
-print("REDIRECT_URI", REDIRECT_URI)
 
 router = APIRouter()
 # users_cache = None  # {userid: email} # this got broken once we switched having user_id and google_user_id separated
@@ -95,8 +86,6 @@ def decode_id_token(id_token: str):
 @router.post("/postGoogleLogin")
 def login_handler(payload: PostGoogleLoginData, response: Response):
     # global users_cache
-    print("Received login request:", payload.json())
-
     try:
         # if users_cache is None:
         #     users_cache = fetch_all_users()
@@ -119,10 +108,6 @@ def login_handler(payload: PostGoogleLoginData, response: Response):
 
         # create JWT for session
         app_token = create_app_jwt(user_id)
-        # print debug
-        print(
-            f"Login success: google_user_id={google_user_id}, email={email}, name={name}, avatar_url={avatar_url}"
-        )
         response.set_cookie(
             key="access_token",  # cookie name
             value=app_token,  # JWT
