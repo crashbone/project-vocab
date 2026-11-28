@@ -58,6 +58,7 @@ export default defineConfig({
         target: `https://${getBackendIP()}:5174`, // Uvicorn backend
         changeOrigin: true,
         secure: false,
+        ws: true, // practice session websocket (/api/ws/...)
         rewrite: (path) => path.replace(/^\/api/, '')
       }
     },

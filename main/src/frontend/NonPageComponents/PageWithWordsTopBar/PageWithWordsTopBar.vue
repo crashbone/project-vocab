@@ -4,7 +4,11 @@
             <div class="left" :class="{ pointer: !backDisabled && !hideBack, 'disabled-back': backDisabled }" @click="handleBack">
                 <SvgX v-if="!hideBack" url="/main/src/frontend/assets/svg/left-arrow.svg" :width="24" :height="24" />
             </div>
-            <div class="middle">
+            <!-- Search replaces the title. -->
+            <div v-if="searchOpen" class="middle">
+                <slot name="middle" />
+            </div>
+            <div v-else class="middle">
                 <div class="middle-left header1">
                     <!-- Width is shrunk by JS to the longest line: when the title wraps to 2 lines the pencil
                          sits right of the longest line, not at the end of the empty space. -->
@@ -43,6 +47,10 @@ const props = defineProps({
         required: true
     },
     titleAdjustable: {
+        type: Boolean,
+        default: false
+    },
+    searchOpen: {
         type: Boolean,
         default: false
     },
@@ -108,7 +116,7 @@ const fitTitle = () => nextTick(() => {
     box.style.width = `${Math.ceil(Math.max(...lines.map(r => r.width)) + pad) + 1}px`
 })
 
-watch([() => props.title, editTitleMode], fitTitle)
+watch([() => props.title, () => props.searchOpen, editTitleMode], fitTitle)
 onMounted(() => {
     fitTitle()
     document.fonts?.ready.then(fitTitle)

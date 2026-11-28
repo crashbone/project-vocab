@@ -39,6 +39,7 @@
                                       v-model="current.answers[i]"
                                       :editing="editingField === i" @update:editing="setFieldEditing(i, $event)" />
                     </div>
+                    <PasteButton @text="pasteQuestions" />
                 </div>
             </div>
             <div v-if="invalidCount > 0" class="mc-invalid-count">
@@ -53,6 +54,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { WordManager, type MultipleChoiceQuestion } from '@/wordManagement/wordManager'
 import { prependExample } from '@/composables/useHelpTooltip'
+import PasteButton from '@/NonPageComponents/PasteButton/PasteButton.vue'
 
 const MAX_SHOWN_ERRORS = 3
 
@@ -182,6 +184,17 @@ const applyFixes = (list: { lineNumber: number, line: string, fixed: string }[])
     })
     rawText.value = lines.join('\n')
     checkedText.value = rawText.value
+}
+
+// Paste (Standard View): every line becomes a question at the end; the first pasted one is shown.
+// Invalid lines are kept and marked like typed ones.
+const pasteQuestions = (text: string) => {
+    const pasted = wm.setupMultipleChoice(text, true)
+    if (pasted.length === 0) return
+    editingField.value = null
+    const kept = questions.value.filter(q => !isEmptyQuestion(q))
+    questions.value = [...kept, ...pasted]
+    index.value = kept.length
 }
 
 // Puts text at the start of the page text (help tooltip "Insert example"), in either view.

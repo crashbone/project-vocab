@@ -162,7 +162,7 @@ import {
     loadRandom, saveRandom, loadHideAnswers, saveHideAnswers, ANSWER_FEEDBACK_MS,
 } from "@/wordManagement/Difficulty";
 import { savePageState, loadPageState, clearPageState, PAGE_STATE_KEYS } from "@/junk/pageStateService";
-import { TimeSpentHandler } from "@/junk/TimeSpentHandler";
+import { usePracticeSession } from "@/composables/usePracticeSession";
 import { addOrUpdate } from "@/junk/localStorageHandler";
 import { toDashboard } from "@/junk/router";
 import { shuffle } from "@/junk/util/shuffle";
@@ -715,6 +715,8 @@ const onEditSaveClick = async () => {
  * === LIFECYCLE ===
  * ================= */
 
+usePracticeSession(() => props.pageId)
+
 onMounted(() => {
     setTimeout(() => {
         if (!appStore.dashboardModel) {
@@ -722,7 +724,6 @@ onMounted(() => {
             return;
         }
     }, 5000);
-    TimeSpentHandler.instance.startRecording(`page${props.pageId}`)
     // Unmount does not run on reload; time spent while playing is saved here.
     window.addEventListener('pagehide', saveGameState)
 })
@@ -733,7 +734,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('pagehide', saveGameState)
     // Leaving the page within the app clears the round; it starts over on the next visit.
     clearPageState(gameStateKey(), 'session')
-    TimeSpentHandler.instance.stopRecording(`page${props.pageId}`)
 })
 </script>
 

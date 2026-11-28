@@ -37,6 +37,7 @@
                     </EditableCard>
                 </div>
             </template>
+            <PasteButton @text="onPaste" />
         </div>
 
         <!-- CONTENT: Raw -->
@@ -62,6 +63,7 @@ import { sendAddNewPageRequest, type PostRequestDataType } from "@/wordManagemen
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import PageWithWordsTopBar from "@/NonPageComponents/PageWithWordsTopBar/PageWithWordsTopBar.vue";
 import { ViewMode } from "./ViewMode";
+import PasteButton from "@/NonPageComponents/PasteButton/PasteButton.vue";
 import MultipleChoiceEditor from "@/NonPageComponents/MultipleChoiceEditor/MultipleChoiceEditor.vue";
 import { MULTIPLE_CHOICE_HELP_TOOLTIP } from "@/NonPageComponents/MultipleChoiceEditor/multipleChoiceHelp";
 import { WORDS_RAW_HELP_TOOLTIP } from "@/wordManagement/wordsHelp";
@@ -215,6 +217,10 @@ const onViewModeChange = (vm: ViewMode) => {
     }
     viewMode.value = vm
 }
+const onPaste = (text: string) => {
+    wordObjects.value = WordManager.instance.appendWordRows(wordObjects.value, text)
+}
+
 // Unchanged rows keep the user's source line; empty rows are not written.
 const getRawModeTextFromInputs = () => WordManager.instance.formatWordRows(wordObjects.value)
 

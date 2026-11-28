@@ -34,6 +34,32 @@
     }
   }
 
+  // Search (replaces the title in the top bar)
+  // Takes the space left of the counter (flex-shrink is globally 0).
+  .top-bar .middle .search-input {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
+
+  .search-count {
+    color: $color-lilac-700;
+    font-size: $font-size-small;
+    white-space: nowrap;
+    padding-inline: 4px;
+  }
+
+  // left / right arrows turned into up / down
+  .search-arrow {
+    transform: rotate(90deg);
+    align-self: center;
+  }
+
+  .button.search-hit {
+    outline: 3px solid $color-lilac-700;
+    outline-offset: -1px;
+  }
+
   // Selected word outline in selection mode
   &.selection-mode {
     .button.selected-word {

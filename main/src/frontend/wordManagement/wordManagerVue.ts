@@ -1,5 +1,7 @@
 import { PageModel } from "@/wordManagement/PageModel"
 import { fetchPages } from "@/wordManagement/fetchPages"
+import { fetchPracticeSessions } from "@/wordManagement/fetchPracticeSessions"
+import { toPracticeSession } from "@/junk/util/practiceStats"
 import { WordManager } from "@/wordManagement/wordManager"
 import { DashboardModel } from "@/wordManagement/DashboardModel"
 import { PageType } from "@/wordManagement/PageType"
@@ -7,7 +9,7 @@ import { PageType } from "@/wordManagement/PageType"
 // TODO: DO STH BETTER (pagemodel and wordmodel should not be created and set up like this, this is shit code)
 export const fetchPagesBuildDashboardModel = async (): Promise<DashboardModel> => {
   try {
-    const pagesJsons = await fetchPages()
+    const [pagesJsons, sessionJsons] = await Promise.all([fetchPages(), fetchPracticeSessions()])
     const pageModels: PageModel[] = []
 
     pagesJsons.forEach(pageJson => {
@@ -22,7 +24,7 @@ export const fetchPagesBuildDashboardModel = async (): Promise<DashboardModel> =
       pageModels.push(new PageModel(pageJson, wordsWordManager))
     })
 
-    const dashboardModel = new DashboardModel(pageModels)
+    const dashboardModel = new DashboardModel(pageModels, sessionJsons.map(toPracticeSession))
 
     // Return result so caller can await it
     return dashboardModel

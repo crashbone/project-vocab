@@ -73,6 +73,13 @@ export class WordManager {
     return itemsToRawText(rows, r => this.wordRowValues(r), ([w1, w2]) => (w2 === '' ? w1 : `${w1} | ${w2}`))
   }
 
+  // Paste: the text's words go after the filled rows; the empty input row stays last.
+  appendWordRows(rows: WordRow[], text: string): WordRow[] {
+    const filled = rows.filter(r => r.w1 !== '' || r.w2 !== '')
+      .map(r => ({ ...r, w1EditMode: false, w2EditMode: false }))
+    return [...filled, ...this.setupWordRows(text), { w1: '', w1EditMode: false, w2: '', w2EditMode: false }]
+  }
+
   // Multiple choice pages: each line is "question | correct | wrong | wrong ...".
   // The first answer is always the correct one.
   // keepInvalid: the editor keeps invalid lines as typed (so they can be shown and fixed);

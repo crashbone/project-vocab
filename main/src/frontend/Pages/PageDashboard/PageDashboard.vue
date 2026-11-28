@@ -23,7 +23,7 @@
         </div>
 
         <!-- CONTENT -->
-        <div class="page-content-container-1">
+        <div ref="content" class="page-content-container-1" @scroll="saveScroll">
             <div class="welcome-message">
                 <div class="welcome-left">
                     <div class="welcome-img"></div>
@@ -38,7 +38,7 @@
             </div>
             <template v-if="model">
                 <div class="section"
-                     v-for="(section, groupIndex) in sections"
+                     v-for="section in sections"
                      :key="section.title">
                     <div class="sub-title header1">{{ section.title }}</div>
                     <div v-if="searchQuery.trim() && section.ids.length === 0" class="no-results">No results</div>
@@ -46,7 +46,7 @@
                         <template v-for="(pageModel, index) in section.ids.map((pageModelId: number) => model!.pageModelMap[pageModelId])"
                                   :key="index">
                             <ButtonX @tap="pageClick(pageModel.id)"
-                                     :index="groupIndex * model.AMOUNT_OF_PAGES_GROUPED + index"
+                                     :index="section.offset + index"
                                      v-context-menu="[
                                         { name: 'Delete', click: () => onDeleteClick(pageModel.id) },
                                     ]">
@@ -72,17 +72,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/appStore'
 import { getDateTitle } from '@/junk/util/getDateTitle';
 import { getPracticeGapText } from '@/junk/util/getPracticeGapText';
+import { lastPracticeDay } from '@/junk/util/practiceStats';
 import { sendDeletePageRequest } from '@/wordManagement/deletePageRequest';
 import type { InitialDataWithUser } from '@/junk/fetchInitialData';
 import { showContextMenu } from '@/NonPageComponents/ContextMenu/contextMenu'
 import { PageType } from '@/wordManagement/PageType';
 import type { PageModel } from '@/wordManagement/PageModel';
-import { loadPageState, PAGE_STATE_KEYS } from '@/junk/pageStateService';
+import { loadPageState, savePageState, PAGE_STATE_KEYS } from '@/junk/pageStateService';
 import type { AddPageDraft } from '@/Pages/PageAddPage/addPageDraft';
 
 const appStore = useAppStore()
@@ -93,9 +94,12 @@ const initialData = computed(() => {
 })
 const model = computed(() => appStore.dashboardModel)
 
-// Greeting line based on the date of the most recently practiced page.
+// Greeting line: the last practice day and the time practiced on it.
+// Without any session yet: based on the date of the most recently practiced page.
 const welcomeText = computed(() => {
     const dashboard = model.value
+    const lastDay = dashboard ? lastPracticeDay(dashboard.practiceSessions) : undefined
+    if (lastDay) return getPracticeGapText(new Date(lastDay.endedAt), lastDay.seconds)
     const lastEntryAt = dashboard
         ? Math.max(0, ...Object.values(dashboard.pageModelMap ?? {}).map(p => p.lastEntryAt))
         : 0
@@ -138,15 +142,46 @@ const sections = computed(() => {
     if (query) {
         return [{
             title: 'RESULTS',
+            offset: 0,
             ids: m.pageModelIdsGrouped.recent.filter(id => pageMatches(m.pageModelMap[id]!, query)),
         }]
     }
+    const recent = m.pageModelIdsGrouped.recent.slice(0, m.AMOUNT_OF_RECENT_PAGES)
+    const frequent = m.pageModelIdsGrouped.frequent.slice(0, m.AMOUNT_OF_FREQUENT_PAGES)
+    // offset: running card number, so the card colors continue across the sections.
     return [
-        { title: 'RECENT', ids: m.pageModelIdsGrouped.recent.slice(0, m.AMOUNT_OF_PAGES_GROUPED) },
-        { title: 'FREQUENT', ids: m.pageModelIdsGrouped.frequent.slice(0, m.AMOUNT_OF_PAGES_GROUPED) },
-        { title: m.restTitle.toUpperCase(), ids: m.pageModelIdsGrouped.recent.slice(m.AMOUNT_OF_PAGES_GROUPED) },
-    ]
+        { title: 'RECENT', ids: recent, offset: 0 },
+        { title: 'FREQUENT', ids: frequent, offset: recent.length },
+        {
+            title: m.restTitle.toUpperCase(),
+            ids: m.pageModelIdsGrouped.recent.slice(m.AMOUNT_OF_RECENT_PAGES),
+            offset: recent.length + frequent.length,
+        },
+    ].filter(section => section.ids.length > 0)
 })
+
+/* ==============
+ * === SCROLL ===
+ * ============== */
+
+// Returning to the dashboard continues where the list was left.
+const content = useTemplateRef<HTMLElement>('content')
+let scrollRestored = false
+
+const saveScroll = () => {
+    // Search results are a different list: their position is not saved.
+    if (!scrollRestored || searchQuery.value.trim() || !content.value) return
+    savePageState(PAGE_STATE_KEYS.dashboard, { scroll: content.value.scrollTop }, 'session')
+}
+
+// Only possible once the pages are rendered.
+const restoreScroll = () => {
+    if (scrollRestored || !model.value || !content.value) return
+    scrollRestored = true
+    content.value.scrollTop = loadPageState<{ scroll: number }>(PAGE_STATE_KEYS.dashboard, 'session')?.scroll ?? 0
+}
+onMounted(restoreScroll)
+watch(model, () => nextTick(restoreScroll))
 
 
 const router = useRouter()

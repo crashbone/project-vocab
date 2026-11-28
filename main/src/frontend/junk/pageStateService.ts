@@ -1,8 +1,10 @@
-// Page state storage. 'local' = persistent (draft), 'session' = restored only on reload.
+// Page state storage. 'local' = persistent (draft), 'session' = lives as long as the tab
+// (page states are restored on reload, the dashboard scroll on every return).
 type StorageKind = 'local' | 'session';
 
 export const PAGE_STATE_KEYS = {
   draft: 'pageState:draft',
+  dashboard: 'pageState:dashboard',
   words: (pageId: number | string) => `pageState:words:${pageId}`,
   multipleChoice: (pageId: number | string) => `pageState:multipleChoice:${pageId}`,
 };

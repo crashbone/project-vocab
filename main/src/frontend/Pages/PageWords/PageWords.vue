@@ -6,12 +6,30 @@
                              :title="editMode ? editTitle : title"
                              :titleAdjustable="editMode"
                              :backDisabled="selectionMode || editMode"
+                             :searchOpen="searchOpen"
                              @update:title="editTitle = $event">
+            <template #middle>
+                <input ref="search-input" v-model="searchQuery" class="search-input" type="text" placeholder="Search words"
+                       @keydown.enter.prevent="goToMatch(1)" @keydown.esc="closeSearch" />
+                <div v-if="searchQuery.trim()" class="search-count">
+                    {{ matches.length === 0 ? 0 : activeMatchPosition + 1 }}/{{ matches.length }}
+                </div>
+            </template>
             <template v-if="editMode && editViewMode === ViewMode.RAW" #right>
                 <SvgX v-tooltip="wordsHelpTooltip" class="pointer" url="/main/src/frontend/assets/svg/question.svg" :width="31" :height="31" />
             </template>
             <template v-else #right>
-                <template v-if="!selectionMode && !editMode">
+                <template v-if="searchOpen">
+                    <SvgX class="pointer search-arrow" url="/main/src/frontend/assets/svg/left-arrow.svg" :width="18" :height="18"
+                          @mousedown.prevent @click="goToMatch(-1)" />
+                    <SvgX class="pointer search-arrow" url="/main/src/frontend/assets/svg/right-arrow.svg" :width="18" :height="18"
+                          @mousedown.prevent @click="goToMatch(1)" />
+                    <SvgX class="pointer" url="/main/src/frontend/assets/svg/x.svg" :width="16" :height="16"
+                          style="align-self: center;" @click="closeSearch" />
+                </template>
+                <template v-else-if="!selectionMode && !editMode">
+                    <SvgX class="pointer" url="/main/src/frontend/assets/svg/search.svg" :width="25" :height="25"
+                          @click="openSearch" />
                     <SvgX class="pointer" url="/main/src/frontend/assets/svg/pencil.svg" :width="22" :height="22"
                           @click="enterEditMode" />
                     <SvgX class="pointer" url="/main/src/frontend/assets/svg/check.svg" :width="28" :height="28"
@@ -31,7 +49,10 @@
                          :shining_border_animation="word.marker"
                          class="size80px" :class="[
                              `wordMode${word.mode}`,
-                             { 'selected-word': selectionMode && selectedIndices.has(index) }
+                             {
+                                 'selected-word': selectionMode && selectedIndices.has(index),
+                                 'search-hit': activeMatch === index,
+                             }
                          ]"
                          :index="index">
                     <div class="button-content2" ref="wordRefs">
@@ -66,6 +87,7 @@
                     </EditableCard>
                 </div>
             </template>
+            <PasteButton @text="onPaste" />
         </div>
 
         <!-- CONTENT: Edit mode - Raw -->
@@ -108,7 +130,8 @@ import { useAppStore } from '@/stores/appStore'
 import { showConfirmationPopup, closeConfirmationPopup } from '@/NonPageComponents/ConfirmationPopup/confirmationPopup'
 import { showContextMenu } from '@/NonPageComponents/ContextMenu/contextMenu'
 import { PageModel } from "@/wordManagement/PageModel";
-import { TimeSpentHandler } from "@/junk/TimeSpentHandler";
+import { usePracticeSession } from "@/composables/usePracticeSession";
+import PasteButton from "@/NonPageComponents/PasteButton/PasteButton.vue";
 import { enumLength } from "@/junk/util/enumLength"
 import { WordMode } from "@/wordManagement/WordMode"
 import { dynamicHeightSetUtil } from "@/junk/dynamicHeightSetUtil";
@@ -158,13 +181,11 @@ onMounted(() => {
             return;
         }
     }, 5000);
-    onStartRecording();
 })
 
 onBeforeUnmount(() => {
     // Leaving within the app: state is cleared (unmount does not run on reload, so state stays).
     if (props.pageId) clearPageState(PAGE_STATE_KEYS.words(props.pageId), 'session')
-    onStopRecording()
     clearTimeout(singleClickTimer)
 })
 
@@ -191,6 +212,60 @@ const pinyinParts = (word: WordModel) => {
     const syllables = (word.pinyin ?? '').split(/\s+/).filter(x => x !== '')
     if (syllables.length !== chars.length) return null
     return chars.map((rb, i) => ({ rb, rt: syllables[i] }))
+}
+
+
+usePracticeSession(() => props.pageId)
+
+
+/* ==============
+ * === SEARCH ===
+ * ============== */
+// All words stay listed; the view jumps between the matching cards.
+const searchOpen = ref(false)
+const searchQuery = ref('')
+const searchInput = useTemplateRef<HTMLInputElement>('search-input')
+const matchPosition = ref(0)
+
+// Indices of the matching words, in on-screen order.
+const matches = computed(() => {
+    const query = searchQuery.value.trim().toLowerCase()
+    if (!query || !page.value) return []
+    return page.value.wordModels.flatMap((w, i) => {
+        const texts = [w.word, w.meaning, w.pinyin, w.hasArtikel ? `${w.artikel} ${w.word}` : '']
+        return texts.some(t => t?.toLowerCase().includes(query)) ? [i] : []
+    })
+})
+// Clamped: deleting words can shorten the match list.
+const activeMatchPosition = computed(() => Math.max(0, Math.min(matchPosition.value, matches.value.length - 1)))
+const activeMatch = computed((): number | undefined => matches.value[activeMatchPosition.value])
+
+const scrollToMatch = () => nextTick(() => {
+    if (activeMatch.value === undefined) return
+    listContainer.value?.children[activeMatch.value]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+})
+
+// Wraps around at both ends.
+const goToMatch = (step: 1 | -1) => {
+    const count = matches.value.length
+    if (count === 0) return
+    matchPosition.value = (activeMatchPosition.value + step + count) % count
+    scrollToMatch()
+}
+
+watch(searchQuery, () => {
+    matchPosition.value = 0
+    scrollToMatch()
+})
+
+const openSearch = () => {
+    searchOpen.value = true
+    nextTick().then(() => searchInput.value?.focus())
+}
+
+const closeSearch = () => {
+    searchOpen.value = false
+    searchQuery.value = ''
 }
 
 
@@ -294,6 +369,7 @@ const editViewMode = ref(ViewMode.STANDARD)
 
 const enterEditMode = () => {
     if (!page.value) return
+    closeSearch()
     scrollTopBeforeEdit = listContainer.value?.scrollTop ?? 0
     editTitle.value = page.value.name
     editWordObjects.value = page.value.wordModels.map(wm => WordManager.instance.wordRowFromModel(wm))
@@ -333,6 +409,10 @@ const onEditViewModeChange = (vm: ViewMode) => {
         onEditWordObjectsChanged()
     }
     editViewMode.value = vm
+}
+
+const onPaste = (text: string) => {
+    editWordObjects.value = WordManager.instance.appendWordRows(editWordObjects.value, text)
 }
 
 // Unchanged rows keep the user's source line; empty rows (e.g. the trailing input row) are not written.
@@ -590,26 +670,6 @@ const toggleClick = () => {
     });
     page.value!.modeWords = nextMode;
 }
-
-/* =================
- * ===== TODOS =====
- * ================= */
-
-// TODO: SHOULD BE MOVED INTO ITS OWN FILE, ONCE RECORD IS IMPLEMENTED
-
-const onStartRecording = () => {
-    const id = props.pageId;
-    const timeSpentHandler = TimeSpentHandler.instance;
-    timeSpentHandler.startRecording(`page${id}`);
-}
-
-const onStopRecording = () => {
-    const id = props.pageId;
-    const timeSpentHandler = TimeSpentHandler.instance;
-    timeSpentHandler.stopRecording(`page${id}`);
-}
-
-
 
 </script>
 
