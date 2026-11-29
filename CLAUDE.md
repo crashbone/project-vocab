@@ -16,28 +16,32 @@ frontend, FastAPI + psycopg2 + PostgreSQL backend. Single developer, single repo
 | lint / format | `npm run lint`, `npm run format` |
 | backend | `main/src/backend/__main__.py` → uvicorn, port **5174**, HTTPS |
 | dependencies | `package.json`, `requirements.txt` |
-| database migrations (local) | `npm run db` → `main/src/shared/deploy.py` |
+| database migrations (local) | `npm run migrate` → `main/src/shared/migrate.py` |
 
 ### Database migrations and deploy
 
-- **Every schema change is a new file** `main/migrations/YYYY-MM-DD_name.sql`; files run in name
-  order. No `BEGIN` / `COMMIT` inside (the script wraps each file and its record in one
+- **Every schema change is a new file** `main/migrations/YYYY-MM-DD_name.sql` (or `.py` with
+  `run(cursor)`); files run in name order. No `BEGIN` / `COMMIT` inside (the script wraps each file and its record in one
   transaction), and an applied file is never edited. Applied files are recorded in the
   `schema_migrations` table. A fresh database gets `main/project-initialization/create-table-*.sql`
-  first, then the migrations.
-- `main/src/shared/deploy.py` is the only deploy script (log: `deploy.log` next to it). Without
-  `--migrations [names...]` it asks which pending files to apply.
-  - Windows / Mac: SQL only.
-  - Linux (server): fetch, check out `main`, fast-forward to `origin/main`, `pip install`,
-    `npm install --no-save`, the SQL, then restart backend (5174) and frontend (443). It stops at
-    the first failure; no backup, no rollback.
+  first, then the migrations. A run that applied any ends with `VACUUM FULL` on `pages`,
+  `practice_sessions` and `users`, which drops old row versions.
+- `main/src/shared/` holds one runnable script per step: `get_code.py` (check out `main`,
+  fast-forward to `origin/main`), `install_backend.py` (pip), `install_frontend.py` (npm),
+  `migrate.py` (migrations), `restart_backend.py` (5174), `restart_frontend.py` (443); helpers are
+  in `common.py`, the log is `deploy.log` next to them. Without `--migrations [names...]`,
+  `migrate.py` and `deploy.py` ask which pending files to apply.
+- `deploy.py` calls the steps. Windows / Mac: migrations only. Linux (server): the steps in the order
+  above, asking before anything changes. It stops at the first failure; no backup, no rollback.
+- `backup.py` (not part of a deploy) writes a `pg_dump -Fc` file to `~/backups/`; no pruning.
+- Linux launchers are in `run/linux/*.sh` (`sh run/linux/deploy.sh`), one per script.
 - **Deploy follows the branch `main`.** The admin "Deploy" action (`GET /admin/deployPreview`,
   `POST /admin/deploy`) starts the same script.
 
 ### The user starts the servers
 
-Double-click launchers (Windows) are in `run/`: `start-all.bat`, `frontend.bat`, `backend.bat`,
-`database.bat` (applies pending migrations).
+Double-click launchers (Windows) are in `run/windows/`: `start-all.bat`, `frontend.bat`,
+`backend.bat`, `migrate.bat` (applies pending migrations).
 
 Claude does **not** start the frontend and backend — it tells the user which command to type.
 When needed, pass this on verbatim (two separate terminals):
@@ -89,20 +93,33 @@ main/src/frontend/
 main/src/backend/
   api/*.py                  one file per endpoint
   jwt_handler.py            verify_app_jwt
+  crypto_util.py            encryption of stored data ("srv1:" / "e2e1:")
   os.py, roles.py, db_util/
+main/migrations/            .sql files and .py files with run(cursor), applied by shared/migrate.py
 pretendServer/project-vocab/   OLD MIRROR — readable, NOT EDITED.
 ```
 
 ## Data model — the most critical point
 
-`pages` table: `(id, user_id, name, description, words jsonb, time_spent_seconds, last_entry_at)`.
+`pages` table: `(id, user_id, name, description, words, created_at, updated_at, type)`; `name`,
+`description`, `words`, `created_at` and `updated_at` are encrypted TEXT. `updated_at` is NULL
+except on old pages; nothing writes it, only the `/encryption/*` endpoints re-encrypt it.
 
-`practice_sessions` table: `(id, user_id, page_id, started_at, last_active_at, duration_seconds)`,
-one row per visit with at least 60 visible seconds. Written only by the `/ws/practice/{page_id}`
-websocket (`api/ws_practiceSession.py` <-> `composables/usePracticeSession.ts`), which also updates
-`pages.time_spent_seconds` and `pages.last_entry_at`.
+`practice_sessions` table: `(id, user_id, page_id, data)`, `data` = encrypted JSON
+`{started_at, last_active_at, duration_seconds}`; one row per visit with at least 60 visible
+seconds. Written by the `/ws/practice/{page_id}` websocket (`api/ws_practiceSession.py` <->
+`composables/usePracticeSession.ts`) and re-encrypted by the two `/encryption/*` endpoints.
 
-**`words` is a single plain text**, stored as a jsonb scalar string:
+`users` table: no name, e-mail or avatar. The JWT carries only the user id and the name's initial.
+`e2e_public_key`, `e2e_private_key` (password-wrapped by the browser), `e2e_salt`: end-to-end
+encryption is on iff the public key is set.
+
+**Encryption** (`backend/crypto_util.py`): `srv1:` = server key `DATA_KEY` (`hidden/.env`, generated
+if missing; losing it loses all data). `e2e1:` = the user's public key; the server can write it but
+not read it, so it passes such values through and cannot validate them. Admins: `ADMIN_USER_IDS`
+(comma separated user ids) in `hidden/.env`.
+
+**`words` is a single plain text** (once decrypted):
 lines separated by `\n`, word/meaning separator ` | ` (accepted separators: `"\t"`, four spaces, `" | "`).
 There are **no** per-word rows, ids or statistics; fields like `marker` are frontend
 state only, not persisted.
@@ -120,9 +137,9 @@ Every `api/*.py` file carries **its own copy** of: the `POSTGRES_*` env reading,
 This duplication is intentional; do not extract it into a shared module. New endpoint:
 
 1. `api/<method>_<name>.py` file, same pattern.
-2. When writing `words`, pass it to jsonb with `json.dumps(...)` (`post_addNewPageRequest.py:52`).
+2. When writing user content, encrypt it for the user's mode (see `post_addNewPageRequest.py`).
 3. Ownership always lives in the query's `WHERE ... AND user_id = %s` part; if `fetchone()` is empty, `404`.
-4. Import in `__main__.py` (`:6-11`) + `include_router` (`:34-39`).
+4. Import in `__main__.py` + `include_router`.
 
 Frontend side: `wordManagement/<name>Request.ts`, following the `addNewPageRequest.ts` pattern — `fetch`,
 `Promise<PostRequestResponse>`, does not throw, returns `{ success: false, error }`.

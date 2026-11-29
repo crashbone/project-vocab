@@ -4,7 +4,13 @@ import type { WordModel } from '@/wordManagement/WordModel'
 // So it is kept per page in localStorage. The key is the word itself,
 // not the line index: even after adds/removes in edit mode, words that stay exactly the same
 // keep their marker, a changed word loses it.
-const storageKey = (pageId: number) => `vocab:markers:${pageId}`
+const STORAGE_PREFIX = 'vocab:markers:'
+const storageKey = (pageId: number) => `${STORAGE_PREFIX}${pageId}`
+
+// Every page's markers (logout).
+export const clearAllMarkers = () => Object.keys(localStorage)
+  .filter(key => key.startsWith(STORAGE_PREFIX))
+  .forEach(key => localStorage.removeItem(key))
 
 export const wordMarkerKey = (word: WordModel): string => {
   const left = (word.hasArtikel ? `${word.artikel} ${word.word}` : word.word).trim()

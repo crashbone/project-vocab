@@ -1,9 +1,10 @@
-import asyncio, os, time
+import asyncio, json, os, time
 from datetime import datetime, timezone
 import psycopg2
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
+from backend.crypto_util import encrypt_e2e, encrypt_server, session_item
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
@@ -90,10 +91,9 @@ class PracticeSession:
         return self.total_seconds() >= MIN_PRACTICE_SECONDS and time.monotonic() >= self.next_save_at
 
     def save(self) -> dict | None:
-        """Writes the session row and the page totals in one transaction. Returns both new states."""
+        """Writes the session row, encrypted for the user's current mode. Returns the new state."""
         total = int(self.total_seconds())
-        delta = total - self.saved_seconds
-        if total < MIN_PRACTICE_SECONDS or delta <= 0:
+        if total < MIN_PRACTICE_SECONDS or total <= self.saved_seconds:
             return None
         self.next_save_at = time.monotonic() + SAVE_INTERVAL_SECONDS
 
@@ -101,38 +101,46 @@ class PracticeSession:
         try:
             cursor = conn.cursor()
             # Ownership is enforced inside the WHERE clause; a page deleted meanwhile matches nothing.
+            # FOR SHARE: the encryption mode cannot change before the commit.
             cursor.execute(
                 """
-                UPDATE pages
-                SET time_spent_seconds = COALESCE(time_spent_seconds, 0) + %s, last_entry_at = NOW()
-                WHERE id = %s AND user_id = %s
-                RETURNING time_spent_seconds, last_entry_at;
+                SELECT users.e2e_public_key
+                FROM pages JOIN users ON users.user_id = pages.user_id
+                WHERE pages.id = %s AND pages.user_id = %s
+                FOR SHARE OF users;
                 """,
-                (delta, self.page_id, self.user_id),
+                (self.page_id, self.user_id),
             )
-            page = cursor.fetchone()
-            if not page:
+            owner = cursor.fetchone()
+            if not owner:
                 return None
 
-            session_id = self.session_id
-            if session_id is None:
+            plain = json.dumps({
+                "started_at": self.started_at.isoformat(),
+                "last_active_at": datetime.now(timezone.utc).isoformat(),
+                "duration_seconds": total,
+            })
+            public_key = owner["e2e_public_key"]
+            data = encrypt_server(plain) if public_key is None else encrypt_e2e(plain, public_key)
+
+            if self.session_id is None:
                 cursor.execute(
                     """
-                    INSERT INTO practice_sessions (user_id, page_id, started_at, last_active_at, duration_seconds)
-                    VALUES (%s, %s, %s, NOW(), %s)
-                    RETURNING id, page_id, started_at, last_active_at, duration_seconds;
+                    INSERT INTO practice_sessions (user_id, page_id, data)
+                    VALUES (%s, %s, %s)
+                    RETURNING id, page_id, data;
                     """,
-                    (self.user_id, self.page_id, self.started_at, total),
+                    (self.user_id, self.page_id, data),
                 )
             else:
                 cursor.execute(
                     """
                     UPDATE practice_sessions
-                    SET last_active_at = NOW(), duration_seconds = %s
+                    SET data = %s
                     WHERE id = %s AND user_id = %s
-                    RETURNING id, page_id, started_at, last_active_at, duration_seconds;
+                    RETURNING id, page_id, data;
                     """,
-                    (total, session_id, self.user_id),
+                    (data, self.session_id, self.user_id),
                 )
             row = cursor.fetchone()
             conn.commit()
@@ -141,15 +149,7 @@ class PracticeSession:
 
         self.session_id = row["id"]
         self.saved_seconds = total
-        return {
-            "time_spent_seconds": page["time_spent_seconds"],
-            "last_entry_at": page["last_entry_at"].isoformat(),
-            "session": {
-                **row,
-                "started_at": row["started_at"].isoformat(),
-                "last_active_at": row["last_active_at"].isoformat(),
-            },
-        }
+        return {"session": session_item(row)}
 
 
 @router.websocket("/ws/practice/{page_id}")
@@ -177,9 +177,9 @@ async def practice_session_handler(websocket: WebSocket, page_id: int):
                     became_hidden = message == MESSAGE_HIDDEN
             # Hidden is saved at once: a phone may drop the connection without a close.
             if became_hidden or session.is_save_due():
-                totals = await asyncio.to_thread(session.save)
-                if totals:
-                    await websocket.send_json(totals)
+                saved = await asyncio.to_thread(session.save)
+                if saved:
+                    await websocket.send_json(saved)
     except WebSocketDisconnect:
         pass
     finally:

@@ -42,6 +42,7 @@
 <script setup lang="ts">
 import { useAppStore } from '@/stores/appStore';
 import { toDashboard } from '@/junk/router';
+import { markFreshLogin, startSession } from '@/junk/session';
 import { GoogleLoginHelper, LoginType } from '@/junk/google-login/GoogleLoginHelper';
 import { randomInt } from '@/junk/util/utils';
 
@@ -58,14 +59,17 @@ const randomBGImgStyle = getBgImageContainerStyle();
 
 const onLogin = async () => {
     const loginType = LoginType.RedirectLogin;
-    await GoogleLoginHelper.instance.signIn(loginType, () => onLoggedIn())
+    await GoogleLoginHelper.instance.signIn(loginType, (response) => {
+        if (!response.error) onLoggedIn()
+    })
 };
 
 const onLoggedIn = async () => {
+    await markFreshLogin()
     const data = await appStore.loadInitialData()
-    if (data.logged_in) {
-        await appStore.loadPages()
+    if (data.logged_in && data.user) {
         toDashboard()
+        await startSession(data.user)
     }
 }
 </script>

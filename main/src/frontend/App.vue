@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { useAppStore } from '@/stores/appStore'
 import { toDashboard, toLandingPage } from './junk/router';
+import { startSession } from './junk/session';
 import { setWordColorsAsCSSVariables } from './Pages/PageWords/wordColors';
 import router from './router';
 
@@ -24,12 +25,12 @@ onMounted(async () => {
         return;
     }
     const data = await appStore.loadInitialData()
-    if (data.logged_in) {
+    if (data.logged_in && data.user) {
         const pagesToBeDirectedToDashboard = ['login', 'loading']
         if (pagesToBeDirectedToDashboard.includes(router.currentRoute.value.name as string)) {
             toDashboard();
         }
-        await appStore.loadPages()
+        await startSession(data.user)
     } else {
         toLandingPage();
     }
@@ -39,6 +40,7 @@ onMounted(async () => {
 <template>
     <router-view />
     <ContextMenu />
+    <EncryptionPopup />
     <ConfirmationPopup />
     <DeployPopup />
 </template>

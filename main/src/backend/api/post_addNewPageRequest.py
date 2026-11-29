@@ -1,9 +1,11 @@
-import psycopg2, os, json
+import psycopg2, os
+from datetime import datetime, timezone
 from fastapi import APIRouter, Cookie, HTTPException, Depends
 from pydantic import BaseModel
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
 from backend.multiple_choice_validation import raise_if_invalid_multiple_choice
+from backend.crypto_util import E2E_PREFIX, encrypt_server
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
@@ -18,6 +20,8 @@ class PostRequestData(BaseModel):
     description: str
     words: str
     type: str = "page"
+    # Only used with end-to-end encryption; otherwise the server sets it.
+    created_at: str | None = None
 
 PAGE_TYPES = ["page", "multiple_choice"]
 
@@ -41,39 +45,44 @@ def auth_required(access_token: str = Cookie(None)):
 
 @router.post("/addPage")
 def add_page_handler(postRequestData: PostRequestData, user=Depends(auth_required)):
-    invalid_words = ["", " | "]
-    if (postRequestData.words in invalid_words):
-        raise HTTPException(400, "Invalid input")
     if postRequestData.type not in PAGE_TYPES:
         raise HTTPException(400, "Invalid page type")
-    if postRequestData.type == "multiple_choice":
-        raise_if_invalid_multiple_choice(postRequestData.words)
 
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        # --- FIX: Pass the raw string directly. psycopg2 will correctly
-        #          escape and insert it into the 'jsonb' column as a JSON scalar string.
-        #          This replicates the behavior of 'E'raw string'::jsonb'.
-        words_raw_string = json.dumps(postRequestData.words)
-        # --------------------------------------------------------------------------
+        # FOR SHARE: the encryption mode cannot change before the commit.
+        cursor.execute("SELECT e2e_public_key FROM users WHERE user_id = %s FOR SHARE;", (user['userid'],))
+        if cursor.fetchone()["e2e_public_key"] is not None:
+            # End-to-end encrypted by the browser: the content cannot be validated here.
+            values = (postRequestData.name, postRequestData.description,
+                      postRequestData.words, postRequestData.created_at)
+            if not all(value and value.startswith(E2E_PREFIX) for value in values):
+                conn.close()
+                raise HTTPException(400, "Invalid input")
+        else:
+            invalid_words = ["", " | "]
+            if (postRequestData.words in invalid_words):
+                conn.close()
+                raise HTTPException(400, "Invalid input")
+            if postRequestData.type == "multiple_choice":
+                try:
+                    raise_if_invalid_multiple_choice(postRequestData.words)
+                except HTTPException:
+                    conn.close()
+                    raise
+            values = tuple(encrypt_server(value) for value in (
+                postRequestData.name, postRequestData.description,
+                postRequestData.words, datetime.now(timezone.utc).isoformat()))
 
-        # created_at, updated_at NOW NOW
         insert_query = """
-            INSERT INTO pages (user_id, name, description, words, time_spent_seconds, last_entry_at, type)
-            VALUES (%s, %s, %s, %s, %s, NOW(), %s)
+            INSERT INTO pages (user_id, name, description, words, created_at, type)
+            VALUES (%s, %s, %s, %s, %s, %s)
             RETURNING id;
         """
 
-        cursor.execute(insert_query, (
-            user['userid'],
-            postRequestData.name,
-            postRequestData.description,
-            words_raw_string, # Pass the raw string here
-            0,
-            postRequestData.type,
-        ))
+        cursor.execute(insert_query, (user['userid'], *values, postRequestData.type))
         id = cursor.fetchone()["id"]
 
         conn.commit()
@@ -89,6 +98,8 @@ def add_page_handler(postRequestData: PostRequestData, user=Depends(auth_require
             "type": postRequestData.type,
         }
 
+    except HTTPException as he:
+        raise he
     except Exception as e:
         print(e)
         raise HTTPException(status_code=500, detail=str(e))

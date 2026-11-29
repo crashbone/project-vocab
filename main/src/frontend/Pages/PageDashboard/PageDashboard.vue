@@ -63,7 +63,6 @@
                     </div>
                 </div>
             </template>
-            <div v-else>initialData: {{ initialData }}</div>
             <div @click="onAddClick" class="add-page-button">+</div>
 
         </div>
@@ -79,7 +78,6 @@ import { getDateTitle } from '@/junk/util/getDateTitle';
 import { getPracticeGapText } from '@/junk/util/getPracticeGapText';
 import { lastPracticeDay } from '@/junk/util/practiceStats';
 import { sendDeletePageRequest } from '@/wordManagement/deletePageRequest';
-import type { InitialDataWithUser } from '@/junk/fetchInitialData';
 import { showContextMenu } from '@/NonPageComponents/ContextMenu/contextMenu'
 import { PageType } from '@/wordManagement/PageType';
 import type { PageModel } from '@/wordManagement/PageModel';
@@ -88,10 +86,6 @@ import type { AddPageDraft } from '@/Pages/PageAddPage/addPageDraft';
 
 const appStore = useAppStore()
 
-const initialData = computed(() => {
-    const data = appStore.initialData
-    return data?.logged_in && data.user ? data as InitialDataWithUser : undefined
-})
 const model = computed(() => appStore.dashboardModel)
 
 // Greeting line: the last practice day and the time practiced on it.

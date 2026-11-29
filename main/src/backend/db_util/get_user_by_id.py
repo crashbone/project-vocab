@@ -19,7 +19,7 @@ def get_user_by_id(user_id: int):
         )
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT user_id, name, email, avatar_url FROM users WHERE user_id = %s;",
+            "SELECT user_id, e2e_public_key, e2e_private_key, e2e_salt FROM users WHERE user_id = %s;",
             (user_id,),
         )
         user = cursor.fetchone()

@@ -53,6 +53,9 @@ export class DashboardModel {
 
   private buildPageModels(): PageModelIdsGrouped {
     const allIds = Object.keys(this.pageModelMap).map(Number)
+    const lastEnds = new Map<number, number>()
+    this.practiceSessions.forEach(s => lastEnds.set(s.pageId, Math.max(s.endedAt, lastEnds.get(s.pageId) ?? 0)))
+    Object.values(this.pageModelMap).forEach(page => page.lastEntryAt = lastEnds.get(page.id) ?? page.createdAt)
     // Only practiced pages; sessions of pages deleted meanwhile are skipped.
     const frequentIds = rankFrequentPages(this.practiceSessions).filter(id => this.pageModelMap[id])
     const recentIds = [...allIds]

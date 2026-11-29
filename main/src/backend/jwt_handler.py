@@ -24,9 +24,11 @@ def load_jwt_secret() -> str:
 
 JWT_SECRET = load_jwt_secret()
 
-def create_app_jwt(userid: str):
+def create_app_jwt(userid: str, initial: str):
     payload = {
         "userid": userid,
+        # The only part of the Google name that is kept, and only for the session.
+        "initial": initial,
         "exp": datetime.utcnow() + timedelta(days=7),
         "iat": datetime.utcnow(),
         "iss": "project-vocab"

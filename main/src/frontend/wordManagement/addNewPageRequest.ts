@@ -1,3 +1,4 @@
+import { encryptPageData } from "@/junk/crypto/userCrypto";
 import type { PageType } from "./PageType";
 // addPageRequest.ts
 // A helper for sending POST requests similar to the pattern used in GoogleLoginHelper
@@ -16,15 +17,15 @@ export interface PostRequestResponse {
 }
 
 export const sendAddNewPageRequest = (postRequestData: PostRequestDataType): Promise<PostRequestResponse> => {
-  console.log(postRequestData);
   return new Promise((resolve) => {
-    fetch('/api/addPage', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(postRequestData),
-    })
+    encryptPageData(postRequestData, new Date().toISOString())
+      .then((body) => fetch('/api/addPage', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }))
       .then((res) => {
         if (!res.ok) {
           return res.text().then((errText) => {

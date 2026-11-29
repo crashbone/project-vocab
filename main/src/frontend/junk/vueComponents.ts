@@ -15,6 +15,7 @@ import Tooltip from '@/NonPageComponents/Tooltip.vue'
 import ContextMenu from '@/NonPageComponents/ContextMenu/ContextMenu.vue'
 import ConfirmationPopup from '@/NonPageComponents/ConfirmationPopup/ConfirmationPopup.vue'
 import DeployPopup from '@/NonPageComponents/DeployPopup/DeployPopup.vue'
+import EncryptionPopup from '@/NonPageComponents/EncryptionPopup/EncryptionPopup.vue'
 import type { App } from 'vue'
 
 export const register = (app: App) => {
@@ -36,4 +37,5 @@ export const register = (app: App) => {
   app.component("ContextMenu", ContextMenu)
   app.component("ConfirmationPopup", ConfirmationPopup)
   app.component("DeployPopup", DeployPopup)
+  app.component("EncryptionPopup", EncryptionPopup)
 }

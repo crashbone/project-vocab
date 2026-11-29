@@ -2,15 +2,13 @@ import psycopg2, os
 from fastapi import APIRouter, Cookie, HTTPException, Depends
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
+from backend.crypto_util import session_item
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
 POSTGRES_DB = os.getenv("POSTGRES_DB")
 POSTGRES_USER = os.getenv("POSTGRES_USER")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
-
-# Newest sessions only: enough for the dashboard's "Frequent" window and the last practice day.
-MAX_SESSIONS = 1000
 
 router = APIRouter()
 
@@ -43,15 +41,14 @@ def get_practice_sessions(user=Depends(auth_required)):
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT id, page_id, started_at, last_active_at, duration_seconds
+                SELECT id, page_id, data
                 FROM practice_sessions
                 WHERE user_id = %s
-                ORDER BY last_active_at DESC
-                LIMIT %s;
+                ORDER BY id DESC;
                 """,
-                (user["userid"], MAX_SESSIONS),
+                (user["userid"],),
             )
-            return cursor.fetchall()
+            return [session_item(row) for row in cursor.fetchall()]
         finally:
             conn.close()
     except Exception as e:

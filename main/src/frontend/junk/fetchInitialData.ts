@@ -1,17 +1,15 @@
+import type { EncryptionKeys } from "@/junk/crypto/e2e";
+
 export interface InitialData {
   logged_in: boolean
   user?: InitialDataUser
 }
 
-export interface InitialDataWithUser {
-  logged_in: boolean
-  user: InitialDataUser
-}
 export interface InitialDataUser {
   user_id: string
-  name: string
-  email: string
-  avatar_url: string
+  initial: string
+  is_admin: boolean
+  encryption: EncryptionKeys | null // null: end-to-end encryption is off
 }
 
 export const fetchInitialData = (): Promise<InitialData> => {

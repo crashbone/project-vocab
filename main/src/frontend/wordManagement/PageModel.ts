@@ -10,7 +10,8 @@ export class PageModel {
   description: string
   wordModels: WordModel[]
   modeWords: WordMode
-  timeSpentSeconds: number
+  createdAt: number
+  // Latest practice session, otherwise createdAt (set by DashboardModel).
   lastEntryAt: number
   type: PageType
   // Filled only on MULTIPLE_CHOICE pages; wordModels is empty then.
@@ -22,8 +23,8 @@ export class PageModel {
     this.description = pageJson.description;
     this.wordModels = wordModels;
     this.modeWords = WordMode.SHORT;
-    this.timeSpentSeconds = pageJson.time_spent_seconds
-    this.lastEntryAt = new Date(pageJson.last_entry_at).getTime()
+    this.createdAt = new Date(pageJson.created_at).getTime()
+    this.lastEntryAt = this.createdAt
     this.type = pageJson.type ?? PageType.PAGE
     this.questions = questions
   }

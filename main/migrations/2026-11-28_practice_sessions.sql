@@ -1,4 +1,4 @@
--- Applied by main/src/shared/deploy.py (`npm run db`). Added 2026-11-28.
+-- Applied by main/src/shared/deploy.py (`npm run migrate`). Added 2026-11-28.
 
 CREATE TABLE IF NOT EXISTS "practice_sessions" (
     id BIGSERIAL PRIMARY KEY,

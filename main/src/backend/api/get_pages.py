@@ -1,6 +1,7 @@
 import os, psycopg2
 from fastapi import APIRouter, Cookie, HTTPException, Depends
 from backend.jwt_handler import verify_app_jwt
+from backend.crypto_util import decrypt_stored
 from fastapi import Request
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
@@ -29,7 +30,7 @@ def get_pages(request: Request, user=Depends(auth_required)):
         )
         cursor = conn.cursor()
         sql_query = """
-            SELECT id, user_id, name, description, words, time_spent_seconds, last_entry_at, type
+            SELECT id, user_id, name, description, words, created_at, updated_at, type
             FROM pages
             WHERE user_id = %s;
         """
@@ -38,8 +39,12 @@ def get_pages(request: Request, user=Depends(auth_required)):
         cursor.close()
         conn.close()
         if rows:
-            headers = ["id", "user_id", "name", "description", "words", "time_spent_seconds", "last_entry_at", "type"]
+            headers = ["id", "user_id", "name", "description", "words", "created_at", "updated_at", "type"]
             result = [dict(zip(headers, row)) for row in rows]
+            for page in result:
+                for key in ("name", "description", "words", "created_at", "updated_at"):
+                    if page[key] is not None:  # updated_at is optional
+                        page[key] = decrypt_stored(page[key])
         else:
             result = []
         return result

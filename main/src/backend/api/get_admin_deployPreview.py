@@ -2,9 +2,8 @@ import psycopg2, os
 from fastapi import APIRouter, Cookie, HTTPException, Depends
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
-from backend.roles import USERS_ROLES, Role
-from backend.db_util.get_user_by_id import get_user_by_id
-from shared import deploy
+from backend.roles import is_admin
+from shared import common, migrate
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
@@ -36,25 +35,21 @@ def admin_required(token_data=Depends(auth_required)):
     if not token_data or 'userid' not in token_data:
         raise HTTPException(status_code=401, detail="Invalid token data")
 
-    full_user = get_user_by_id(token_data['userid'])
-    if not full_user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    if Role.ADMIN not in USERS_ROLES.get(full_user.get("email"), []):
+    if not is_admin(token_data['userid']):
         raise HTTPException(status_code=403, detail="Admin privileges required")
 
-    return full_user
+    return token_data
 
 @router.get("/admin/deployPreview")
 def deploy_preview_handler(user=Depends(admin_required)):
     try:
         conn = get_db_connection()
         try:
-            migrations = deploy.list_migrations(conn)
+            migrations = migrate.list_migrations(conn)
         finally:
             conn.close()
 
-        return {"server": deploy.is_server(), "migrations": migrations}
+        return {"server": common.is_server(), "migrations": migrations}
 
     except Exception as e:
         print(e)

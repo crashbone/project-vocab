@@ -14,7 +14,7 @@
     "type-check": "vue-tsc --build",
     "lint": "eslint . --fix",
     "format": "prettier --write src/",
-    "db": "python main/src/shared/deploy.py"
+    "migrate": "python main/src/shared/migrate.py"
   },
   "dependencies": {
     "@fontsource/nunito": "^5.2.7",

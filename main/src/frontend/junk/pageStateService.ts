@@ -30,6 +30,13 @@ export function loadPageState<T>(key: string, kind: StorageKind): T | null {
   }
 }
 
+// Draft and page states in both storages (logout).
+export function clearAllPageStates(): void {
+  [localStorage, sessionStorage].forEach(store => Object.keys(store)
+    .filter(key => key.startsWith('pageState:'))
+    .forEach(key => store.removeItem(key)));
+}
+
 export function clearPageState(key: string, kind: StorageKind): void {
   try {
     storage(kind).removeItem(key);

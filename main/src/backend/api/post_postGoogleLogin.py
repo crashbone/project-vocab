@@ -15,7 +15,6 @@ GOOGLE_SECRET = os.getenv("GOOGLE_SECRET")
 REDIRECT_URI = getRedirectURI()
 
 router = APIRouter()
-# users_cache = None  # {userid: email} # this got broken once we switched having user_id and google_user_id separated
 
 
 class PostGoogleLoginData(BaseModel):
@@ -33,29 +32,18 @@ def get_db_connection():
     )
 
 
-def fetch_all_users():
+def register_user_to_db(google_user_id: str):
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT userid, email FROM users;")
-    rows = cursor.fetchall()
-    cursor.close()
-    conn.close()
-    return {row["userid"]: row["email"] for row in rows}
-
-
-def register_user_to_db(google_user_id: str, email: str, name: str, avatar_url: str):
-    conn = get_db_connection()
-    cursor = conn.cursor()
+    # DO UPDATE (not DO NOTHING) so that RETURNING also yields an existing user.
     upsert_query = """
-        INSERT INTO users (google_user_id, email, name, avatar_url)
-        VALUES (%s, %s, %s, %s)
+        INSERT INTO users (google_user_id)
+        VALUES (%s)
         ON CONFLICT (google_user_id) DO UPDATE
-        SET email = EXCLUDED.email,
-            name = EXCLUDED.name,
-            avatar_url = EXCLUDED.avatar_url
+        SET google_user_id = EXCLUDED.google_user_id
         RETURNING user_id;
     """
-    cursor.execute(upsert_query, (google_user_id, email, name, avatar_url))
+    cursor.execute(upsert_query, (google_user_id,))
     user_id = cursor.fetchone()["user_id"]
     conn.commit()
     cursor.close()
@@ -85,11 +73,7 @@ def decode_id_token(id_token: str):
 
 @router.post("/postGoogleLogin")
 def login_handler(payload: PostGoogleLoginData, response: Response):
-    # global users_cache
     try:
-        # if users_cache is None:
-        #     users_cache = fetch_all_users()
-
         tokens = exchange_code_for_tokens(payload.code)
         id_token = tokens.get("id_token")
         if not id_token:
@@ -99,15 +83,11 @@ def login_handler(payload: PostGoogleLoginData, response: Response):
 
         user_info = decode_id_token(id_token)
         google_user_id = user_info["sub"]
-        email = user_info.get("email")
-        name = user_info.get("name")
-        avatar_url = user_info.get("picture")
-        user_id = register_user_to_db(google_user_id, email, name, avatar_url)
-
-        # users_cache[google_user_id] = email # this got broken once we switched having user_id and google_user_id separated
+        initial = (user_info.get("name") or "").strip()[:1].upper()
+        user_id = register_user_to_db(google_user_id)
 
         # create JWT for session
-        app_token = create_app_jwt(user_id)
+        app_token = create_app_jwt(user_id, initial)
         response.set_cookie(
             key="access_token",  # cookie name
             value=app_token,  # JWT
@@ -120,9 +100,6 @@ def login_handler(payload: PostGoogleLoginData, response: Response):
         return {
             "status": "success",
             "userid": user_id,
-            "name": name,
-            "email": email,
-            "avatar_url": avatar_url,
         }
 
     except Exception as e:

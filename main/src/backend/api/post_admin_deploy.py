@@ -3,10 +3,9 @@ from fastapi import APIRouter, Cookie, HTTPException, Depends
 from pydantic import BaseModel
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
-from backend.roles import USERS_ROLES, Role
-from backend.db_util.get_user_by_id import get_user_by_id
+from backend.roles import is_admin
 from backend.os import detect_os, OS
-from shared import deploy
+from shared import deploy, migrate
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
@@ -41,14 +40,10 @@ def admin_required(token_data=Depends(auth_required)):
     if not token_data or 'userid' not in token_data:
         raise HTTPException(status_code=401, detail="Invalid token data")
 
-    full_user = get_user_by_id(token_data['userid'])
-    if not full_user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    if Role.ADMIN not in USERS_ROLES.get(full_user.get("email"), []):
+    if not is_admin(token_data['userid']):
         raise HTTPException(status_code=403, detail="Admin privileges required")
 
-    return full_user
+    return token_data
 
 def start_deploy_script(migrations: list[str]):
     # Detached: the script outlives this server, which it restarts.
@@ -73,7 +68,7 @@ def deploy_handler(deployRequestData: DeployRequestData, user=Depends(admin_requ
     try:
         conn = get_db_connection()
         try:
-            listed = deploy.list_migrations(conn)
+            listed = migrate.list_migrations(conn)
         finally:
             conn.close()
 

@@ -1,7 +1,8 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { useAppStore } from '@/stores/appStore'
-import { fetchPracticeSessions } from '@/wordManagement/fetchPracticeSessions'
-import { toPracticeSession, type PracticeSessionJSON } from '@/junk/util/practiceStats'
+import { decryptPracticeSession, fetchPracticeSessions, type RawPracticeSessionJSON } from '@/wordManagement/fetchPracticeSessions'
+import { createDecryptor } from '@/junk/crypto/userCrypto'
+import { toPracticeSession } from '@/junk/util/practiceStats'
 
 const RECONNECT_DELAY_MS = 5000
 // Same values as main/src/backend/api/ws_practiceSession.py.
@@ -11,11 +12,9 @@ const CLOSE_UNAUTHORIZED = 1008
 // After leaving, the server needs a moment to write the last seconds.
 const RELOAD_AFTER_LEAVE_MS = 1000
 
-type PageTotals = { time_spent_seconds: number, last_entry_at: string, session: PracticeSessionJSON }
-
 /**
  * Keeps a websocket open while a practice page is mounted. The server measures the time itself;
- * the client only reports whether the tab is visible. Saved totals come back and reorder the dashboard.
+ * the client only reports whether the tab is visible. Saved sessions come back and reorder the dashboard.
  */
 export function usePracticeSession(pageId: () => string | undefined) {
     const appStore = useAppStore()
@@ -23,14 +22,10 @@ export function usePracticeSession(pageId: () => string | undefined) {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined
     let active = false
 
-    const applyTotals = (id: number, totals: PageTotals) => {
-        const dashboard = appStore.dashboardModel
-        const page = dashboard?.pageModelMap[id]
-        if (!dashboard || !page) return
-        page.timeSpentSeconds = totals.time_spent_seconds
-        page.lastEntryAt = new Date(totals.last_entry_at).getTime()
+    const applySession = async (raw: RawPracticeSessionJSON) => {
+        const session = await decryptPracticeSession(await createDecryptor(), raw)
         // Also re-sorts the groups.
-        dashboard.upsertPracticeSession(toPracticeSession(totals.session))
+        appStore.dashboardModel?.upsertPracticeSession(toPracticeSession(session))
     }
 
     const connect = () => {
@@ -42,7 +37,10 @@ export function usePracticeSession(pageId: () => string | undefined) {
         const ws = new WebSocket(`wss://${window.location.host}/api/ws/practice/${id}`)
         socket = ws
         ws.onopen = () => { if (document.hidden) ws.send(MESSAGE_HIDDEN) }
-        ws.onmessage = (event) => applyTotals(Number(id), JSON.parse(event.data) as PageTotals)
+        ws.onmessage = (event) => {
+            applySession(JSON.parse(event.data).session)
+                .catch(err => console.error('Failed to read practice session:', err))
+        }
         ws.onclose = (event) => {
             if (socket !== ws) return
             socket = undefined

@@ -1,9 +1,10 @@
-import psycopg2, os, json
+import psycopg2, os
 from fastapi import APIRouter, Cookie, HTTPException, Depends
 from pydantic import BaseModel
 from psycopg2.extras import RealDictCursor
 from backend.jwt_handler import verify_app_jwt
 from backend.multiple_choice_validation import raise_if_invalid_multiple_choice
+from backend.crypto_util import E2E_PREFIX, encrypt_server
 
 POSTGRES_HOST = os.getenv("POSTGRES_HOST")
 POSTGRES_PORT = os.getenv("POSTGRES_PORT")
@@ -40,36 +41,44 @@ def auth_required(access_token: str = Cookie(None)):
 
 @router.put("/updatePage")
 def update_page_handler(updateRequestData: UpdateRequestData, user=Depends(auth_required)):
-    invalid_words = ["", " | "]
-    if (updateRequestData.words in invalid_words):
-        raise HTTPException(400, "Invalid input")
-
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
 
         # The request carries no type: read it (ownership-checked) to validate multiple choice text.
-        cursor.execute("SELECT type FROM pages WHERE id = %s AND user_id = %s;",
-                       (updateRequestData.id, user['userid']))
+        # FOR SHARE: the encryption mode cannot change before the commit.
+        cursor.execute("""
+            SELECT pages.type, users.e2e_public_key
+            FROM pages JOIN users ON users.user_id = pages.user_id
+            WHERE pages.id = %s AND pages.user_id = %s
+            FOR SHARE OF users;
+        """, (updateRequestData.id, user['userid']))
         existing = cursor.fetchone()
         if not existing:
             conn.close()
             raise HTTPException(404, "Page not found or access denied")
-        if existing["type"] == "multiple_choice":
-            try:
-                raise_if_invalid_multiple_choice(updateRequestData.words)
-            except HTTPException:
+        values = (updateRequestData.name, updateRequestData.description, updateRequestData.words)
+        if existing["e2e_public_key"] is not None:
+            # End-to-end encrypted by the browser: the content cannot be validated here.
+            if not all(value.startswith(E2E_PREFIX) for value in values):
                 conn.close()
-                raise
-
-        # Same as addPage: psycopg2 writes the raw string into the 'jsonb'
-        # column as a JSON scalar string.
-        words_raw_string = json.dumps(updateRequestData.words)
+                raise HTTPException(400, "Invalid input")
+        else:
+            invalid_words = ["", " | "]
+            if (updateRequestData.words in invalid_words):
+                conn.close()
+                raise HTTPException(400, "Invalid input")
+            if existing["type"] == "multiple_choice":
+                try:
+                    raise_if_invalid_multiple_choice(updateRequestData.words)
+                except HTTPException:
+                    conn.close()
+                    raise
+            values = tuple(encrypt_server(value) for value in values)
 
         # Ownership is enforced inside the WHERE clause -- a page belonging to
         # another user simply matches nothing and yields a 404.
-        # time_spent_seconds and last_entry_at are deliberately untouched:
-        # editing a page must not reset its statistics.
+        # created_at is deliberately untouched.
         update_query = """
             UPDATE pages
             SET name = %s, description = %s, words = %s
@@ -77,13 +86,7 @@ def update_page_handler(updateRequestData: UpdateRequestData, user=Depends(auth_
             RETURNING id;
         """
 
-        cursor.execute(update_query, (
-            updateRequestData.name,
-            updateRequestData.description,
-            words_raw_string,
-            updateRequestData.id,
-            user['userid'],
-        ))
+        cursor.execute(update_query, (*values, updateRequestData.id, user['userid']))
         page = cursor.fetchone()
         if not page:
             raise HTTPException(404, "Page not found or access denied")
