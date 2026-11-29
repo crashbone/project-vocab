@@ -212,7 +212,8 @@ def start(script: str, main):
     argv = sys.argv[1:]
     python = venv_python()
     if python is not None and Path(sys.prefix).resolve() != (ROOT / ".venv").resolve():
-        sys.exit(subprocess.call([str(python), str(Path(script).resolve()), *argv]))
+        # stdin passed on explicitly: without it Windows can give the child of a detached process a new console.
+        sys.exit(subprocess.call([str(python), str(Path(script).resolve()), *argv], stdin=sys.stdin))
     sys.exit(main(argv))
 
 

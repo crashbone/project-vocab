@@ -114,8 +114,10 @@ seconds. Written by the `/ws/practice/{page_id}` websocket (`api/ws_practiceSess
 `e2e_public_key`, `e2e_private_key` (password-wrapped by the browser), `e2e_salt`: end-to-end
 encryption is on iff the public key is set.
 
-**Encryption** (`backend/crypto_util.py`): `srv1:` = server key `DATA_KEY` (`hidden/.env`, generated
-if missing; losing it loses all data). `e2e1:` = the user's public key; the server can write it but
+**Encryption** (`backend/crypto_util.py`): `srv1:` = server key `DATA_KEY` (`hidden/.env`; never
+generated: if missing it is asked for in the terminal, where 64 hex characters are stored as typed
+and any other text as its scrypt hash, and empty input or no terminal fails; losing it loses all
+data). `e2e1:` = the user's public key; the server can write it but
 not read it, so it passes such values through and cannot validate them. Admins: `ADMIN_USER_IDS`
 (comma separated user ids) in `hidden/.env`.
 
