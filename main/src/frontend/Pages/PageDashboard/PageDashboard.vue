@@ -56,7 +56,7 @@
                                 </div>
                                 <div class="card-row">
                                     <div class="bottom-left"> {{ pageModel.words.slice(0, 3).join(', ') }}</div>
-                                    <div class="bottom-right">{{ getDateTitle(new Date(pageModel.createdAt)) }}</div>
+                                    <div class="bottom-right">{{ formatShortDate(new Date(pageModel.createdAt)) }}</div>
                                 </div>
                             </ButtonX>
                         </template>
@@ -74,7 +74,7 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/appStore'
-import { getDateTitle } from '@/junk/util/getDateTitle';
+import { formatShortDate } from '@/junk/util/formatShortDate';
 import { CREATED_GROUPS, getCreatedGroup } from '@/junk/util/getCreatedGroup';
 import { getPracticeGapText } from '@/junk/util/getPracticeGapText';
 import { lastPracticeDay } from '@/junk/util/practiceStats';
