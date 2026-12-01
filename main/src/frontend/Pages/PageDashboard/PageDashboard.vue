@@ -56,7 +56,7 @@
                                 </div>
                                 <div class="card-row">
                                     <div class="bottom-left"> {{ pageModel.words.slice(0, 3).join(', ') }}</div>
-                                    <div class="bottom-right">{{ getDateTitle(new Date(pageModel.lastEntryAt)) }}</div>
+                                    <div class="bottom-right">{{ getDateTitle(new Date(pageModel.createdAt)) }}</div>
                                 </div>
                             </ButtonX>
                         </template>
