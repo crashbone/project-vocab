@@ -1,4 +1,3 @@
-import { getDateTitle } from "@/junk/util/getDateTitle"
 import type { PageModel } from "./PageModel"
 import { rankFrequentPages, type PracticeSession } from "@/junk/util/practiceStats"
 
@@ -6,6 +5,7 @@ import { rankFrequentPages, type PracticeSession } from "@/junk/util/practiceSta
 type PageModelIdsGrouped = {
   frequent: number[], // Array of PageModel IDs
   recent: number[],   // Array of PageModel IDs
+  created: number[],  // Array of PageModel IDs
 }
 
 const AMOUNT_OF_RECENT_PAGES = 2
@@ -21,8 +21,6 @@ export class DashboardModel {
   
   // Stores the actual PageModel objects, keyed by ID (using the imported PageModel type)
   pageModelMap: Record<number, PageModel>;
-  
-  restTitle: string
 
   constructor(pageModels: PageModel[], practiceSessions: PracticeSession[] = []) { // Uses imported PageModel[]
     this.practiceSessions = practiceSessions
@@ -31,14 +29,12 @@ export class DashboardModel {
       return map
     }, {} as Record<number, PageModel>)
     this.pageModelIdsGrouped = this.buildPageModels()
-    this.restTitle = this.getRestTitle()
   }
 
 
   // Re-sorts the groups after a page's practice statistics changed.
   regroup() {
     this.pageModelIdsGrouped = this.buildPageModels()
-    this.restTitle = this.getRestTitle()
   }
 
   setPracticeSessions(sessions: PracticeSession[]) {
@@ -62,29 +58,15 @@ export class DashboardModel {
     recentIds.sort((aId, bId) => 
       this.pageModelMap[bId].lastEntryAt - this.pageModelMap[aId].lastEntryAt
     )
+    // All pages, newest created first.
+    const createdIds = [...allIds].sort((aId, bId) =>
+      this.pageModelMap[bId].createdAt - this.pageModelMap[aId].createdAt
+    )
     return {
       frequent: frequentIds,
-      recent: recentIds
+      recent: recentIds,
+      created: createdIds,
     }
   }
-
-
-  private getRestTitle(): string {
-    if (this.pageModelIdsGrouped.recent.length <= AMOUNT_OF_RECENT_PAGES) {
-      return "";
-    }
-    
-    
-    const pageId = this.pageModelIdsGrouped.recent[AMOUNT_OF_RECENT_PAGES]
-    const lastEntryPage = this.pageModelMap[pageId]
-    
-    if (!lastEntryPage) {
-        // This should not happen if buildPageModels worked correctly
-        return ""; 
-    }
-
-    return getDateTitle(new Date(lastEntryPage.lastEntryAt))
-  }
-
 
 }

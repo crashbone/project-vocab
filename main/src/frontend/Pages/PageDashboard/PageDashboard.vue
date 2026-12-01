@@ -75,6 +75,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/appStore'
 import { getDateTitle } from '@/junk/util/getDateTitle';
+import { CREATED_GROUPS, getCreatedGroup } from '@/junk/util/getCreatedGroup';
 import { getPracticeGapText } from '@/junk/util/getPracticeGapText';
 import { lastPracticeDay } from '@/junk/util/practiceStats';
 import { sendDeletePageRequest } from '@/wordManagement/deletePageRequest';
@@ -143,14 +144,20 @@ const sections = computed(() => {
     const recent = m.pageModelIdsGrouped.recent.slice(0, m.AMOUNT_OF_RECENT_PAGES)
     const frequent = m.pageModelIdsGrouped.frequent.slice(0, m.AMOUNT_OF_FREQUENT_PAGES)
     // offset: running card number, so the card colors continue across the sections.
+    const created = CREATED_GROUPS.map(group => ({
+        title: group.toUpperCase(),
+        ids: m.pageModelIdsGrouped.created.filter(id => getCreatedGroup(m.pageModelMap[id]!.createdAt) === group),
+        offset: 0,
+    }))
+    let offset = recent.length + frequent.length
+    created.forEach(section => {
+        section.offset = offset
+        offset += section.ids.length
+    })
     return [
         { title: 'RECENT', ids: recent, offset: 0 },
         { title: 'FREQUENT', ids: frequent, offset: recent.length },
-        {
-            title: m.restTitle.toUpperCase(),
-            ids: m.pageModelIdsGrouped.recent.slice(m.AMOUNT_OF_RECENT_PAGES),
-            offset: recent.length + frequent.length,
-        },
+        ...created,
     ].filter(section => section.ids.length > 0)
 })
 
