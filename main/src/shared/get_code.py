@@ -1,4 +1,4 @@
-"""Updates the checked out main branch from origin."""
+"""Resets the checked out main branch to origin (force pushes included)."""
 
 import sys
 from pathlib import Path
@@ -20,7 +20,8 @@ def fetch():
 
 def update():
     run(["git", "checkout", BRANCH])
-    run(["git", "merge", "--ff-only", f"{REMOTE}/{BRANCH}"])
+    # Hard reset instead of a fast-forward: also follows a force-pushed main. Local server changes are discarded.
+    run(["git", "reset", "--hard", f"{REMOTE}/{BRANCH}"])
 
 
 def get_code():

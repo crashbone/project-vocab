@@ -27,7 +27,7 @@ frontend, FastAPI + psycopg2 + PostgreSQL backend. Single developer, single repo
   first, then the migrations. A run that applied any ends with `VACUUM FULL` on `pages`,
   `practice_sessions` and `users`, which drops old row versions.
 - `main/src/shared/` holds one runnable script per step: `get_code.py` (check out `main`,
-  fast-forward to `origin/main`), `install_backend.py` (pip), `install_frontend.py` (npm),
+  hard reset to `origin/main`, so force pushes are followed), `install_backend.py` (pip), `install_frontend.py` (npm),
   `migrate.py` (migrations), `restart_backend.py` (5174), `restart_frontend.py` (443); helpers are
   in `common.py`, the log is `deploy.log` next to them. Without `--migrations [names...]`,
   `migrate.py` and `deploy.py` ask which pending files to apply.
