@@ -95,7 +95,7 @@ export const saveRandom = (value: boolean) => {
   } catch { /* applies to this session only */ }
 }
 
-/* === HIDE: whether answer texts are blurred (set before start / while paused, persists) === */
+/* === HIDE: whether answer texts are blurred (persists) === */
 
 export const HIDE_ANSWERS_LOCAL_STORAGE_KEY = 'multipleChoiceHideAnswers'
 export const DEFAULT_HIDE_ANSWERS = false

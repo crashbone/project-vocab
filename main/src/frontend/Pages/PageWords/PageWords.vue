@@ -141,7 +141,7 @@ import type { WordModel } from "@/wordManagement/WordModel";
 import { showExportPopup } from "@/junk/exportPopup";
 import { WordManager, type WordRow } from "@/wordManagement/wordManager";
 import { applyMarkers, saveMarkers } from "@/wordManagement/markerStore";
-import { LONG_TAP_EVENT } from "@/directives/tap";
+import { LONG_TAP_EVENT, DOUBLE_CLICK_MS } from "@/directives/tap";
 import { sendUpdatePageRequest } from "@/wordManagement/updatePageRequest";
 import PageWithWordsTopBar from "@/NonPageComponents/PageWithWordsTopBar/PageWithWordsTopBar.vue";
 import { savePageState, loadPageState, clearPageState, PAGE_STATE_KEYS } from "@/junk/pageStateService";
@@ -161,9 +161,6 @@ const appStore = useAppStore()
 
 const title = ref('');
 const wordRefs = ref([]);
-// Our own double click threshold: native @dblclick was set by the OS (~500ms)
-// and could not be changed. Follows the threshold constant pattern in tap.ts:10-11.
-const DOUBLE_CLICK_MS = 230;
 // A single click is delayed this long: do not advance the mode while a double click is possible.
 let singleClickTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingClickIndex = -1;
