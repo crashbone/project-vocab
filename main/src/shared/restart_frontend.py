@@ -1,20 +1,21 @@
-"""Restarts the frontend (Linux server)."""
+"""Builds the frontend and reloads nginx, which serves dist/ (Linux server)."""
 
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # main/src
 
-from shared.common import ROOT, check_restarted, restart_server, server_environment, start_step
+from shared.common import check_restarted, port_sockets, run, start_step
 
 FRONTEND_PORT = 443
-FRONTEND_NODE_OPTIONS = "--max-old-space-size=3072"
 
 
 def restart() -> bool:
-    """Whether the new frontend listens."""
-    env = {**server_environment(), "NODE_OPTIONS": FRONTEND_NODE_OPTIONS}
-    return restart_server(["npm", "run", "dev"], ROOT, ROOT / "output.log", FRONTEND_PORT, env)
+    """Whether nginx listens after the reload."""
+    # build-only: the type check also checks archived projects, which do not compile.
+    run(["npm", "run", "build-only"])
+    run(["systemctl", "reload", "nginx"])
+    return bool(port_sockets(FRONTEND_PORT))
 
 
 def restart_step():

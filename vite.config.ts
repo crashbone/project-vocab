@@ -6,6 +6,9 @@ import vueJsx from '@vitejs/plugin-vue-jsx';
 import { getSSL, getFrontendIP, getBackendIP, OS, detectOS } from './config/vite/OS';
 import tailwindcss from '@tailwindcss/vite'
 
+const withPortfolioTitle = (html: string) =>
+  html.replace(/<title>.*<\/title>/, '<title>Okan | Software Developer</title>');
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -13,15 +16,19 @@ export default defineConfig({
     tailwindcss(),
     // Serves /portfolio with the correct <title> from the start, so it is right even without JS
     // and does not flash "Project Vocab" before the router sets it.
-    // NOTE: works only with the dev server (`npm run dev`). In a build there is no request URL,
-    // so dist/index.html keeps the default title; a build would need e.g. a separate
-    // dist/portfolio/index.html with this title emitted in generateBundle.
+    // Dev server: per request. Build: an extra dist/portfolio/index.html, which nginx serves for /portfolio.
     // Keep the title in sync with meta.title of the portfolio route in router/index.ts.
     {
       name: 'route-title',
+      // After Vite's own HTML plugin, so index.html is already in the bundle.
+      enforce: 'post',
       transformIndexHtml(html, ctx) {
-        if (ctx.originalUrl?.startsWith('/portfolio'))
-          return html.replace(/<title>.*<\/title>/, '<title>Okan | Software Developer</title>');
+        if (ctx.originalUrl?.startsWith('/portfolio')) return withPortfolioTitle(html);
+      },
+      generateBundle(_, bundle) {
+        const index = bundle['index.html'];
+        if (index?.type === 'asset')
+          this.emitFile({ type: 'asset', fileName: 'portfolio/index.html', source: withPortfolioTitle(String(index.source)) });
       },
     },
   ],
