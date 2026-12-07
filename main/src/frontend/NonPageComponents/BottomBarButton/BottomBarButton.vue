@@ -8,7 +8,7 @@
                 <transition name="modeSwitch-scale">
                     <div v-if="item.active" class="animation-overlay"></div>
                 </transition>
-                <div v-if="item.icon" class="bottom-bar-button-top">
+                <div v-if="item.icon" class="bottom-bar-button-top" :class="{ 'icon-pill': item.pill }">
                     <SvgX :url="`/main/src/frontend/assets/svg/${item.icon}.svg`"
                           :width="item.iconSize ?? 18" :height="item.iconSize ?? 18" />
                 </div>
@@ -26,6 +26,8 @@ export type BottomBarItem = {
     iconSize?: number
     label?: string
     active?: boolean
+    // Tinted pill behind the icon (a locked state, like caps lock).
+    pill?: boolean
     // Keeps its slot but is invisible and not clickable (fixed positions across bar states).
     hidden?: boolean
     disabled?: boolean
@@ -42,6 +44,22 @@ const list = computed((): BottomBarItem[] => {
 </script>
 
 <style lang="scss">
+// Drawn as an absolute layer: turning it on does not change the button's size (no jump).
+.bottom-bar-button-top.icon-pill {
+  position: relative;
+  // Keeps the z-index -1 layer above the glass background.
+  isolation: isolate;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -3px -9px;
+    border-radius: 10px;
+    background: rgba(134, 70, 114, 0.18);
+    z-index: -1;
+  }
+}
+
 // Cancel / view picker / Save style bottom bar (PageWords edit, PageAddPage, MultipleChoice).
 // Single copy here because page styles are lazy loaded.
 .page .bottom-bar.edit-bottom-bar {

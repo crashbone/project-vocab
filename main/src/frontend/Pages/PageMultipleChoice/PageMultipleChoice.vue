@@ -165,6 +165,7 @@ import { savePageState, loadPageState, clearPageState, PAGE_STATE_KEYS } from "@
 import { usePracticeSession } from "@/composables/usePracticeSession";
 import { addOrUpdate } from "@/junk/localStorageHandler";
 import { toDashboard } from "@/junk/router";
+import { DOUBLE_CLICK_MS } from "@/directives/tap";
 import { shuffle } from "@/junk/util/shuffle";
 import PageWithWordsTopBar from "@/NonPageComponents/PageWithWordsTopBar/PageWithWordsTopBar.vue";
 import MultipleChoiceEditor from "@/NonPageComponents/MultipleChoiceEditor/MultipleChoiceEditor.vue";
@@ -260,22 +261,39 @@ const toggleRandom = () => {
  * === HIDE ===
  * ============ */
 
-// Persistent setting: changed only before start / while paused / after the game.
+// Persistent setting.
 const hideAnswers = ref(loadHideAnswers())
-// In-game override for the current question only (null = follow the setting); reset on every question change.
+// Current question only (null = follow the setting); reset on every question change.
 const hideOverride = ref<boolean | null>(null)
 const effectiveHide = computed(() => hideOverride.value ?? hideAnswers.value)
 // Result colors must stay readable: never blurred in feedback / over / an answered question.
 const answersBlurred = computed(() => effectiveHide.value && !showCorrect.value)
 
+const setHideAnswers = (value: boolean) => {
+    hideAnswers.value = value
+    hideOverride.value = null
+    saveHideAnswers(value)
+}
+
+// Hidden: one click shows the current question only, a double click turns the setting off (like shift).
+// Shown: one click hides again at once (back to the setting, or the setting on).
+let hideClickTimer: ReturnType<typeof setTimeout> | undefined
 const toggleHide = () => {
-    if (gameState.value === 'playing') {
-        hideOverride.value = !effectiveHide.value
+    if (hideClickTimer !== undefined) {
+        clearTimeout(hideClickTimer)
+        hideClickTimer = undefined
+        setHideAnswers(false)
         return
     }
-    hideAnswers.value = !hideAnswers.value
-    hideOverride.value = null
-    saveHideAnswers(hideAnswers.value)
+    if (!effectiveHide.value) {
+        if (hideAnswers.value) hideOverride.value = null
+        else setHideAnswers(true)
+        return
+    }
+    hideClickTimer = setTimeout(() => {
+        hideClickTimer = undefined
+        hideOverride.value = false
+    }, DOUBLE_CLICK_MS)
 }
 
 // Icon shows the current state (eye = visible, slashed eye = hidden).
@@ -283,6 +301,8 @@ const hideItem = computed(() => ({
     icon: effectiveHide.value ? 'eye-slash' : 'eye',
     label: effectiveHide.value ? 'Show' : 'Hide',
     iconSize: 20,
+    // Turned off by a double click (not just shown for this question).
+    pill: !hideAnswers.value,
     disabled: gameState.value === 'feedback',
     click: toggleHide,
 }))
@@ -510,7 +530,7 @@ const confirmReturnToIdle = () => {
                 click: () => {
                     closeConfirmationPopup()
                     prepareGame()
-                    clearPageState(gameStateKey(), 'session')
+                    clearPageState(gameStateKey(), GAME_STATE_STORAGE)
                 },
             },
         ],
@@ -561,12 +581,14 @@ interface SavedGameState {
     pickedIndex: number
 }
 
+// localStorage, not sessionStorage: iOS Safari's own reloads can lose the session copy.
+const GAME_STATE_STORAGE = 'local'
 const gameStateKey = () => PAGE_STATE_KEYS.multipleChoice(props.pageId ?? '')
 
 // State saved while playing / in feedback is paused: after a reload the game opens paused.
 const saveGameState = () => {
     if (gameState.value === 'idle') {
-        clearPageState(gameStateKey(), 'session')
+        clearPageState(gameStateKey(), GAME_STATE_STORAGE)
         return
     }
     const elapsedCopy = [...elapsedPerQuestion.value]
@@ -580,12 +602,12 @@ const saveGameState = () => {
         endReason: endReason.value,
         pickedIndex: gameState.value === 'over' ? pickedIndex.value : -1,
     }
-    savePageState(gameStateKey(), state, 'session')
+    savePageState(gameStateKey(), state, GAME_STATE_STORAGE)
 }
 
 // The saved round is restored if it matches this page's current question count.
 const restoreGameState = (): boolean => {
-    const s = loadPageState<SavedGameState>(gameStateKey(), 'session')
+    const s = loadPageState<SavedGameState>(gameStateKey(), GAME_STATE_STORAGE)
     if (!s || !page.value || s.questions?.length !== page.value.questions.length) return false
     questions.value = s.questions
     answered.value = s.answered
@@ -729,11 +751,12 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+    clearTimeout(hideClickTimer)
     stopTimer()
     clearFeedbackTimeout()
     window.removeEventListener('pagehide', saveGameState)
     // Leaving the page within the app clears the round; it starts over on the next visit.
-    clearPageState(gameStateKey(), 'session')
+    clearPageState(gameStateKey(), GAME_STATE_STORAGE)
 })
 </script>
 

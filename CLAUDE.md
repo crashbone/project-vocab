@@ -203,3 +203,13 @@ Frontend side: `wordManagement/<name>Request.ts`, following the `addNewPageReque
 18. **Generic errors** *(Confirmed)*: no dedicated handling or error codes per case. Use one generic
     failure wherever it is cheapest to reach -- a console warning or generic message in the frontend,
     a print / log in the backend or script -- with details in that place only if needed.
+19. **Force push needs an autosave — NEVER skipped** *(Confirmed)*: history may be rewritten (amend /
+    fixup + force push), but before **every** force push of `main` the current `origin/main` is saved to
+    one of five remote branches `autosave1` … `autosave5` (`git push origin origin/main:refs/heads/autosaveN --force`).
+    - An empty slot (branch does not exist) is used first, in number order.
+    - When all five exist, the slot to overwrite is the **oldest** one (oldest committer date of its tip:
+      `git for-each-ref --sort=committerdate refs/remotes/origin/autosave*`).
+    - **Overwriting a slot is never automatic**: name the slot and what it holds, and ask the user
+      ("Overwrite the oldest autosave, autosave2 (<sha> <subject>)?"). Without an explicit yes, no autosave
+      and no force push. "Force push" from the user is not that yes.
+    - Order: autosave first, check it landed, then `git push --force-with-lease origin main`.

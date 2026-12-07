@@ -11,6 +11,8 @@ const LONG_THRESHOLD_MS = 500
 const TAP_THRESHOLD_MS = 250
 // If the finger moves this many px it counts as a scroll and the long tap is cancelled
 const MOVE_THRESHOLD_PX = 10
+// Our own double click threshold: native @dblclick is set by the OS (~500ms) and cannot be changed.
+export const DOUBLE_CLICK_MS = 230
 // '@tap.long' cannot be written in a Vue template ('.long' is parsed as a modifier); use a dynamic argument:
 //   @[LONG_TAP_EVENT]="onLongTap"
 export const LONG_TAP_EVENT = 'tap.long'

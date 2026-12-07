@@ -1,6 +1,10 @@
 <template>
-    <!-- ‹ n / N ›  Clicking the counter turns only n into an input; Enter/blur navigates, Escape cancels. -->
+    <!-- « ‹ n / N › »  « / » jump to the first / last question.  Clicking the counter turns only n into an input; Enter/blur navigates, Escape cancels. -->
     <div class="question-nav" :class="{ inactive: disabled }">
+        <div class="nav-button double pointer" :class="{ disabled: disabled || index <= 0 }" @click="go(0)">
+            <SvgX url="/main/src/frontend/assets/svg/left-arrow.svg" :width="20" :height="20" />
+            <SvgX url="/main/src/frontend/assets/svg/left-arrow.svg" :width="20" :height="20" />
+        </div>
         <div class="nav-button pointer" :class="{ disabled: disabled || index <= 0 }" @click="go(index - 1)">
             <SvgX url="/main/src/frontend/assets/svg/left-arrow.svg" :width="20" :height="20" />
         </div>
@@ -17,6 +21,10 @@
             <span>&nbsp;/ {{ total }}</span>
         </div>
         <div class="nav-button pointer" :class="{ disabled: disabled || index >= lastIndex }" @click="go(index + 1)">
+            <SvgX url="/main/src/frontend/assets/svg/right-arrow.svg" :width="20" :height="20" />
+        </div>
+        <div class="nav-button double pointer" :class="{ disabled: disabled || index >= lastIndex }" @click="go(lastIndex)">
+            <SvgX url="/main/src/frontend/assets/svg/right-arrow.svg" :width="20" :height="20" />
             <SvgX url="/main/src/frontend/assets/svg/right-arrow.svg" :width="20" :height="20" />
         </div>
     </div>
@@ -85,6 +93,11 @@ const commitEdit = () => {
         padding: 4px;
         color: $color-lilac-700;
         user-select: none;
+
+        // Two arrows overlapping into one double arrow.
+        &.double > * + * {
+            margin-left: -12px;
+        }
 
         &.disabled {
             opacity: 0.3;
